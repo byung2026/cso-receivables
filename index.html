@@ -262,6 +262,16 @@ h3{font-size:16px;margin:0 0 10px;font-weight:800}
 @media (max-width:370px){ .hero .mini .opt{display:none} .hero .mini>div{padding:8px} .hero .mini .l{font-size:11px} .hero .mini .n{font-size:14px;letter-spacing:-.02em} .hero .v{font-size:30px} .dist .bk .v{font-size:21px} }
 /* 넓은 화면(PC): 거래처 목록 2열 */
 @media (min-width:900px){ .clist{display:grid;grid-template-columns:1fr 1fr;column-gap:28px} }
+/* 넓은 화면(가로 태블릿·PC): 왼쪽 거래처 목록 / 오른쪽 선택한 거래처 상세, 각자 스크롤 */
+.split{display:grid;grid-template-columns:440px minmax(0,1fr);height:100vh;height:100dvh}
+.split>div{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative}
+.split .lp{border-right:1px solid var(--line);background:#fff}
+.split .lp .clist{display:block}
+.split .lp .dsh,.split .lp .dist,.split .lp .fab{display:none}
+.split .rp header.top .back{display:none}
+.split .rp .fab{left:440px}
+.split .cust.sel{background:var(--blue-bg);border-radius:12px;box-shadow:inset 4px 0 0 var(--blue);padding-left:12px;padding-right:10px}
+.split .rpe{display:flex;flex-direction:column;align-items:center;justify-content:center;height:70vh;color:var(--mute);gap:10px;font-size:15px}
 </style>
 </head>
 <body>
@@ -321,6 +331,14 @@ function errMsg(e){ const m=(e && (e.message||e.error_description||e.msg)) || St
   if(/row-level security|42501|permission denied/.test(m)) return '권한이 없습니다. (본인 거래처만 입력·수정할 수 있습니다)';
   return m; }
 const app = document.getElementById('app');
+// 넓은 화면이면 첫 화면과 거래처 상세를 한 화면에 나란히 (왼쪽 목록 lp / 오른쪽 상세 rp)
+const WIDE = window.matchMedia ? matchMedia('(min-width:1000px)') : {matches:false};
+const isSplit = () => WIDE.matches;
+function pane(which){
+  if(!isSplit()) return app;
+  if(!document.getElementById('lp')) app.innerHTML = `<div class="split"><div class="lp" id="lp"></div><div class="rp" id="rp"></div></div>`;
+  return document.getElementById(which==='detail'?'rp':'lp');
+}
 // 관리자가 만든 아이디 계정은 내부적으로 '아이디@cso-chart.invalid'로 저장 (메일은 가지 않음)
 const ID_DOMAIN = 'cso-chart.invalid';
 const APP_URL = 'https://byung2026.github.io/cso-receivables/';
@@ -585,7 +603,7 @@ function custSub(c){
 // 첫 화면: 검색창은 한 번만 그리고, 검색·정렬·구간 선택 때는 그 아래 내용만 다시 그림
 // (입력 중인 검색창을 새로 만들지 않아야 휴대폰에서 한글 조합이 깨지지 않고 포커스·스크롤도 그대로 유지됨)
 function viewDash(){
-  app.innerHTML = header('회전일 차트') + `<div class="wrap"><div id="dTop"></div>
+  pane('dash').innerHTML = header('회전일 차트') + `<div class="wrap"><div id="dTop"></div>
     <h2 class="sh" id="listTop" style="scroll-margin-top:70px">거래처 <span class="s" id="lcnt"></span></h2>
     <div class="qbox">${IC.search}<input id="q" type="search" enterkeyhint="search" placeholder="거래처·비고 검색" value="${esc(S.q)}" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="거래처 검색"></div>
     <div id="dList"></div></div>` + bottomBar(false);
@@ -593,7 +611,15 @@ function viewDash(){
   qi.oninput = ()=>{ S.q=qi.value.trim(); drawDash(); };
   qi.onkeydown = e=>{ if(e.key==='Enter' && !e.isComposing) qi.blur(); }; // 휴대폰 키보드의 '검색'을 누르면 키보드 닫기
   drawDash();
+  if(isSplit()) splitDetail();
 }
+// 넓은 화면: 오른쪽에 고른 거래처(없으면 목록 맨 위 거래처) 상세
+function splitDetail(){
+  const ids=[...document.querySelectorAll('#dList .cust[data-id]')].map(b=>b.dataset.id);
+  if(!S.summary.some(c=>c.customer_id===S.custId)) S.custId = ids[0] || null;
+  markSel(); viewDetail();
+}
+function markSel(){ document.querySelectorAll('#dList .cust[data-id]').forEach(b=>b.classList.toggle('sel', isSplit() && b.dataset.id===S.custId)); }
 function drawDash(){
   const top=document.getElementById('dTop'), lst=document.getElementById('dList'); if(!top || !lst) return viewDash();
   const base_ = S.summary.filter(c=>
@@ -623,7 +649,7 @@ function drawDash(){
       ${S.isAdmin?`<label class="chipsel">${IC.team}<select id="own" aria-label="담당자">${[['all','전체 담당자'],...owners].map(([id,n])=>`<option value="${id}" ${S.ownerFilter===id?'selected':''}>${esc(n)}</option>`).join('')}</select>${IC.down}</label>`:''}
       <label class="chipsel">${IC.cal}<input type="date" id="base" value="${S.base}" aria-label="기준일"></label>
     </div>
-    <h2 class="sh">회전일 분포<span class="sp"></span><span class="s">누르면 해당 거래처만</span></h2>
+    <h2 class="sh dsh">회전일 분포<span class="sp"></span><span class="s">누르면 해당 거래처만</span></h2>
     <div class="dist">${DIST.map(([k,lbl,col])=>{ const g=base_.filter(c=>bucketOf(c)===k), n=g.length;
       return `<button class="bk ${S.bucket===k?'sel':''}" onclick="pickBucket('${k}')" ${n?'':'disabled'}><div class="bar" style="background:${n?col:'#E4E7EC'}"></div><div class="k">${lbl}</div><div class="v">${n}<small>처</small></div><div class="w">${n?wonShort(g.reduce((t,c)=>t+Number(c.balance||0),0)):'&nbsp;'}</div></button>`; }).join('')}</div>
     ${nBlock?`<button class="cta r ${S.bucket==='over_block'?'on':''}" onclick="pickBucket('over_block')">주문 차단 ${nBlock}처 확인하기 ${IC.arrow}</button>`:''}
@@ -632,7 +658,7 @@ function drawDash(){
   lst.innerHTML = `
     <div class="sortbar">${[['turnDesc','회전일 긴 순'],['name','이름순'],['inputNew','최근 입력 순'],['turnAsc','회전일 짧은 순']].map(([v,t])=>`<button class="${(S.sort||'name')===v?'on':''}" onclick="setSort('${v}')">${t}</button>`).join('')}</div>
     ${S.bucket?`<div class="filt"><span class="grow">${BK_LABEL[S.bucket]} 거래처 ${list.length}처만 보는 중</span><button onclick="pickBucket(null)">전체 보기</button></div>`:''}
-    <div class="clist">${list.length? list.map(c=>`<button class="cust" onclick="openCust('${c.customer_id}')">
+    <div class="clist">${list.length? list.map(c=>`<button class="cust${isSplit()&&c.customer_id===S.custId?' sel':''}" data-id="${c.customer_id}" onclick="openCust('${c.customer_id}')">
         <div class="m"><span class="nm">${esc(c.customer_name)}</span>${c.memo?`<span class="memo">📝 ${esc(c.memo)}</span>`:''}
           <div class="tags">${custTag(c)}${c.pending_count>0?`<span class="tag warn">확인대기 ${c.pending_count}</span>`:''}${c.ledger_mismatch_count>0?`<span class="tag block">잔액 불일치 ${c.ledger_mismatch_count}</span>`:''}</div>
           <div class="s">${custSub(c)}</div></div>
@@ -688,7 +714,11 @@ function editCustName(){
     toast(nm!==c.customer_name ? `이름을 '${nm}'(으)로 바꿨습니다.` : '비고를 저장했습니다.'); await refresh(true);
   });
 }
-async function openCust(id, replace){ pushNav({v:'detail', id}, replace); S.custId=id; S.view='detail'; window.scrollTo(0,0); await viewDetail(); window.scrollTo(0,0); }
+async function openCust(id, replace){
+  if(isSplit()){ // 넓은 화면: 목록은 그대로 두고 오른쪽만 바꿈 (뒤로 가기 기록은 남기지 않음)
+    S.custId=id; S.view='dash'; if(!document.getElementById('dList')){ viewDash(); return; }
+    markSel(); const rp=document.getElementById('rp'); if(rp) rp.scrollTop=0; await viewDetail(); return; }
+  pushNav({v:'detail', id}, replace); S.custId=id; S.view='detail'; window.scrollTo(0,0); await viewDetail(); window.scrollTo(0,0); }
 function runCheck(entries){
   let rb=0; return entries.map(e=>{
     const counted = e.status==='확정';
@@ -702,15 +732,17 @@ function sortEntries(a,b){ if((a.kind==='이월')!==(b.kind==='이월')) return 
   return Number(a.seq)-Number(b.seq); }
 async function viewDetail(){
   const c = S.summary.find(x=>x.customer_id===S.custId);
-  if(!c){ go('dash'); return; }
-  app.innerHTML = header(c.customer_name, true) + `<div class="wrap"><div class="empty">불러오는 중...</div></div>`;
+  if(!c){ if(isSplit()){ pane('detail').innerHTML=`<div class="rpe">${IC.chart}${S.summary.length?'왼쪽에서 거래처를 고르세요':'아래 [거래 입력]이나 [사진]으로 첫 거래처를 등록하세요'}</div>` + bottomBar(false); return; } go('dash'); return; }
+  const P = pane('detail'); const myId = c.customer_id;
+  P.innerHTML = header(c.customer_name, true) + `<div class="wrap"><div class="empty">불러오는 중...</div></div>`;
   const [en, fi, ph] = await Promise.all([
     sb.from('entries').select('*').eq('customer_id', c.customer_id),
     sb.rpc('fifo_items', {p_base:S.base}),
     sb.from('photos').select('id,created_at,purged_at,storage_path').eq('customer_id', c.customer_id).order('created_at',{ascending:false})
   ]);
   const photos = ph.data||[]; S.photoMap = Object.fromEntries(photos.map(p=>[p.id,p]));
-  const err = en.error||fi.error; if(err){ app.innerHTML = header(c.customer_name,true)+`<div class="wrap"><div class="err">${esc(errMsg(err))}</div></div>`; return; }
+  if(isSplit() && S.custId!==myId) return; // 불러오는 사이 다른 거래처를 누른 경우
+  const err = en.error||fi.error; if(err){ P.innerHTML = header(c.customer_name,true)+`<div class="wrap"><div class="err">${esc(errMsg(err))}</div></div>`; return; }
   const entries = runCheck((en.data||[]).sort(sortEntries));
   const items = (fi.data||[]).filter(x=>x.customer_id===c.customer_id && Number(x.remaining)>0).sort((a,b)=>(a.entry_date||'')<(b.entry_date||'')?-1:1);
   S.detItems = items; S.detBucket = null; S.detEntries = entries; S.ordN = PAGE; S.entN = PAGE;
@@ -721,7 +753,7 @@ async function viewDetail(){
   const note = s.k==='block' ? `<div class="note"><b>${sd(c.block_start_date)}부터 주문이 막혀 있어요.</b><br>181일 이상 된 미수 <b>${won(c.over_block)}원</b>을 받으면 ${nextItem?`풀리고, 다음 차단일은 ${sd(addDays(nextItem.entry_date, blockDays()))}예요.`:'풀려요.'}</div>`
     : s.k==='soon' ? `<div class="note o"><b>차단 D-${dd(c.block_start_date,S.base)} · ${fd(c.block_start_date)}부터 주문이 막혀요.</b><br>그 전에 ${sd(c.oldest_date)} 미수를 받으면 늦출 수 있어요.</div>`
     : s.k==='hold' ? `<div class="note o"><b>날짜를 모르는 미수 ${won(c.undated_remaining)}원이 있어요.</b><br>이전 거래장을 올리면 정확한 회전일이 나와요.</div>` : '';
-  app.innerHTML = header(c.customer_name, true, `<button class="btn sm ghost" onclick="editCustName()">${IC.pen}이름·비고</button>`) + `<div class="wrap">
+  P.innerHTML = header(c.customer_name, true, `<button class="btn sm ghost" onclick="editCustName()">${IC.pen}이름·비고</button>`) + `<div class="wrap">
     <div id="cnRow"></div>${c.memo?`<div class="dmemo">📝 <b>${esc(c.memo)}</b></div>`:''}
     <div class="hero"><span class="tag ${s.k}">${s.t}</span>
       <div class="two"><div><div class="k">회전일</div><div class="v">${c.turnover_days??'-'}${c.turnover_days!=null?'<small>일</small>':''}</div></div>
@@ -1612,8 +1644,11 @@ function openDocs(){
 async function refresh(rerender=true){
   try{ await Promise.all([loadSummary(), S.isAdmin ? loadMembers() : null]); }catch(e){ toast(errMsg(e)); }
   if(!rerender) return;
+  if(isSplit() && (S.view==='detail'||S.view==='dash')){ S.view='dash'; viewDash(); return; }
   if(S.view==='detail') await viewDetail(); else if(S.view==='dash') viewDash();
 }
+// 화면 폭이 바뀌어 한 화면 ↔ 2단을 넘나들면 다시 그림 (태블릿 돌리기·창 크기 조절)
+try{ WIDE.addEventListener('change', ()=>{ if(S.view==='dash'||S.view==='detail'){ app.innerHTML=''; if(!isSplit() && S.view==='dash'){ viewDash(); } else refresh(true); } }); }catch(_){}
 // ===== 뒤로 가기 (아이폰 밀어서 뒤로·안드로이드 뒤로 버튼) =====
 // 화면을 옮길 때마다 브라우저 기록을 남겨서, 뒤로 가기가 이전 화면으로 돌아오게 함
 let NAV_POP = false;
