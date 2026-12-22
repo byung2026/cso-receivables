@@ -767,6 +767,9 @@ async function viewDetail(){
       ${S.isAdmin?`<div><span>담당자</span><select class="i" id="ownSel">${S.members.map(m=>`<option value="${m.user_id}" ${m.user_id===c.owner_id?'selected':''}>${esc(m.display_name)}${m.active===false?' (사용 중지)':''}</option>`).join('')}</select></div>`:''}
       ${c.last_input?`<div><span>최근 입력</span><b>${lastInputHtml(c, true)}</b></div>`:''}
     </div>
+    <h2 class="sh">거래 내역<span class="sp"></span><span class="s">최근 순</span></h2>
+    <div id="entBody">${entsHtml()}</div>
+    ${entries.some(e=>e._mis)?'<div class="err">⚠ 거래장 잔액과 계산 잔액이 다른 행이 있습니다. 빠진 거래나 금액 오타를 확인하세요.</div>':''}
     <h2 class="sh">회전일 분포<span class="sp"></span><span class="s">누르면 해당 주문만</span></h2>
     <div class="dist">${DIST.map(bd).join('')}</div>
     <div id="ordCard" style="scroll-margin-top:70px"><h2 class="sh">주문발생 <span class="s">오래된 순 · 남은 미수</span></h2><div id="ordBody">${ordersHtml()}</div></div>
@@ -776,9 +779,6 @@ async function viewDetail(){
         return `<div class="ph">${th}<span class="grow"><b>${fd(up)} 올림</b> · ${n?`거래 ${n}건 연결`:'연결된 거래 없음'}
           <span class="muted" style="display:block">${p.purged_at?'보관 기간(3개월)이 지나 삭제됨':`${fd(del)} 삭제 예정`}</span></span>
           ${p.purged_at?'':`<button class="btn sm sec" onclick="viewPhoto('${p.id}')">보기</button>`}</div>`;}).join('')}`:''}
-    <h2 class="sh">거래 내역<span class="sp"></span><span class="s">최근 순</span></h2>
-    <div id="entBody">${entsHtml()}</div>
-    ${entries.some(e=>e._mis)?'<div class="err">⚠ 거래장 잔액과 계산 잔액이 다른 행이 있습니다. 빠진 거래나 금액 오타를 확인하세요.</div>':''}
     <div style="text-align:right;margin-top:22px"><button class="btn sm quiet" onclick="delCustomer()">거래처 삭제</button></div>
   </div>` + bottomBar(true);
   if(S.isAdmin){ document.getElementById('ownSel').onchange = async ev=>{
